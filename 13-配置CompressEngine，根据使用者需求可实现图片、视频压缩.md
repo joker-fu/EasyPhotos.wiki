@@ -1,0 +1,93 @@
+#### CompressEngine
+EasyPhotos设计了压缩引擎接口CompressEngine，大家可以通过对CompressEngine接口的实现来配置自己所使用的压缩方式。 CompressEngine接口文件如下：
+```java
+/**
+ * 图片压缩方式
+ * Created by joker on 2019/8/1.
+ */
+public interface CompressEngine {
+    /**
+     * 压缩处理
+     *
+     * @param photos 选择的图片
+     */
+    void compress(Context context, ArrayList<Photo> photos, CompressCallback callback);
+}
+```
+
+CompressEngine接口实现举例
+```java
+public class LubanCompressEngine implements CompressEngine {
+    //单例
+    private static LubanCompressEngine instance = null;
+
+    //单例模式，私有构造方法
+    private LubanCompressEngine() {
+    }
+
+    //获取单例
+    public static LubanCompressEngine getInstance() {
+        if (null == instance) {
+            synchronized (LubanCompressEngine.class) {
+                if (null == instance) {
+                    instance = new LubanCompressEngine();
+                }
+            }
+        }
+        return instance;
+    }
+
+    private String getPath() {
+        String path = Environment.getExternalStorageDirectory() + "/Luban/image/";
+        File file = new File(path);
+        if (file.mkdirs()) {
+            return path;
+        }
+        return path;
+    }
+
+    @Override
+    public void compress(final Context context, final ArrayList<Photo> photos, final CompressCallback callback) {
+        //TODO 演示使用只简单进行图片压缩，根据实际使用情况修改
+        callback.onStart();
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    ArrayList<String> paths = new ArrayList<>();
+                    for (Photo photo : photos) {
+                        if (photo.selectedOriginal) continue;
+                        if (TextUtils.isEmpty(photo.cropPath)) {
+                            paths.add(photo.path);
+                        } else {
+                            paths.add(photo.cropPath);
+                        }
+                    }
+                    if (paths.isEmpty()) {
+                        callback.onSuccess(photos);
+                        return;
+                    }
+
+                    List<File> files = Luban.with(context).load(paths)
+                            .ignoreBy(100)
+                            .setTargetDir(getPath())
+                            .filter(new CompressionPredicate() {
+                                @Override
+                                public boolean apply(String path) {
+                                    return !(TextUtils.isEmpty(path) || path.toLowerCase().endsWith(".gif") || path.toLowerCase().endsWith(".mp4"));
+                                }
+                            }).get();
+                    for (int i = 0, j = photos.size(); i < j; i++) {
+                        Photo photo = photos.get(i);
+                        photo.compressPath = files.get(i).getPath();
+                    }
+                    callback.onSuccess(photos);
+                } catch (IOException e) {
+                    e.printStackTrace();
+                    callback.onFailed(photos, e.getMessage());
+                }
+            }
+        }).start();
+    }
+}
+```
